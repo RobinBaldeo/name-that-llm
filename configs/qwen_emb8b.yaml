@@ -26,11 +26,18 @@ lora:
   dropout: 0.05
   target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
 
+run_name: qwen-emb8b-trainonly-v1   # names the W&B run and the checkpoint / artifact folders
+
 train:
+  epochs: 2
   lr_lora: 1.0e-4
   lr_head: 1.0e-3
   weight_decay: 0.0
+  warmup_ratio: 0.05
+  max_grad_norm: 1.0
   centered_loss_weight: 1.0
+  centered_weight_grid: [0.0, 0.25, 0.5, 0.75, 1.0]   # OOF search: weight of the centered head in the blend
+  temperature_grid: [0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
 
 smoke:
   steps: 5

@@ -56,13 +56,18 @@ def git_commit() -> str:
         return "unknown"
 
 
-def init_run(cfg: dict, job_type: str, name: str, mode: str | None = None):
-    """Start a W&B run in group `svm`. Returns (run, mode)."""
+def init_run(cfg: dict, job_type: str, name: str, mode: str | None = None, run_id: str | None = None):
+    """Start a W&B run in the config's group (default `svm`). Returns (run, mode).
+
+    Passing `run_id` resumes that run if it exists (used when training restarts after a Colab disconnect).
+    """
     mode = resolve_mode(mode)
     import wandb
 
     wb = cfg.get("wandb", {})
+    resume_kw = {"id": run_id, "resume": "allow"} if run_id else {}
     run = wandb.init(
+        **resume_kw,
         project=wb.get("project", PROJECT),
         entity=os.environ.get("WANDB_ENTITY") or None,
         group=wb.get("group", "svm"),
