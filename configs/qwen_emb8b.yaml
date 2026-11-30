@@ -34,7 +34,7 @@ run_name: qwen-emb8b-trainonly-v1   # names the W&B run and the checkpoint / art
 train:
   epochs: 2
   lr_lora: 1.0e-4
-  lr_head: 1.0e-3
+  lr_head: 1.0e-4   # 1e-3 overshoots: the heads read 8 x 4096 = 32,768 features (L4 smoke test, W&B group qwen)
   weight_decay: 0.0
   warmup_ratio: 0.05
   max_grad_norm: 1.0
