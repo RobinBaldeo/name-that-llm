@@ -99,24 +99,29 @@ def project_root(mount: bool = True) -> Path:
     return DRIVE_PROJECT
 
 
-def gpu_profile(full_precision_min_gb: float = 35.0) -> dict:
+def gpu_profile(quantize: str = "auto", full_precision_min_gb: float = 20.0) -> dict:
     """Pick dtype / quantisation for the visible GPU.
 
-    bf16 where supported (A100, L4, H100), else fp16 (T4). An 8B model in 16-bit needs ~16 GB of weights plus
-    activations, so below `full_precision_min_gb` of VRAM the backbone is loaded 4-bit (QLoRA).
+    bf16 where supported (A100, L4, H100), else fp16 (T4). An 8B model in 16-bit needs ~15 GB of weights plus
+    activations: it fits on L4 (24 GB) / A100, not on T4 (15 GB). `quantize`:
+      "auto"  -> 4-bit (QLoRA) only below `full_precision_min_gb` of VRAM
+      "none"  -> always 16-bit;   "4bit" -> always 4-bit (e.g. if 16-bit runs out of memory)
     """
     import torch
 
     if not torch.cuda.is_available():
         return {"device": "cpu", "name": "cpu", "vram_gb": 0.0, "bf16": False, "dtype": torch.float32, "quantize_4bit": False}
+    if quantize not in ("auto", "none", "4bit"):
+        raise ValueError(f"quantize must be auto / none / 4bit, got {quantize!r}")
     props = torch.cuda.get_device_properties(0)
     vram = props.total_memory / 1024**3
     bf16 = torch.cuda.is_bf16_supported()
+    q4 = {"auto": vram < full_precision_min_gb, "none": False, "4bit": True}[quantize]
     return {
         "device": "cuda",
         "name": props.name,
         "vram_gb": round(vram, 1),
         "bf16": bf16,
         "dtype": torch.bfloat16 if bf16 else torch.float16,
-        "quantize_4bit": vram < full_precision_min_gb,
+        "quantize_4bit": q4,
     }

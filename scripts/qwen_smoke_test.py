@@ -52,7 +52,7 @@ def tiny_setup(cfg: dict):
 def real_setup(cfg: dict, data_dir: Path):
     from transformers import AutoTokenizer
 
-    profile = gpu_profile()
+    profile = gpu_profile(cfg["model"].get("quantize", "auto"))
     if profile["device"] != "cuda":
         sys.exit("[smoke] no CUDA GPU visible; use --tiny for a CPU run")
     m = cfg["model"]

@@ -16,6 +16,7 @@ model:
                           # config's eos (151645 <|im_end|>): Qwen3-Embedding and the public notebook end with 151643.
   pool_layers: [3, 6, 9, 12, 18, 24, 30, 36]
   normalize_last: true    # L2-normalise the deepest pooled vector before its LayerNorm
+  quantize: auto          # auto = bf16 on L4/A100 (>=20 GB), 4-bit on T4; force with none / 4bit
   attn_implementation: sdpa
   gradient_checkpointing: true
 
