@@ -31,7 +31,9 @@ def test_cosine_with_warmup_shape():
 
 
 def test_full_cv_writes_oof(tmp_path):
-    assert _run(tmp_path) == 0
+    # the tiny model's heads read only 4 x 64 features, so it needs (and tolerates) the larger head lr that
+    # overshoots on the real 8B model (32,768 features)
+    assert _run(tmp_path, "--override", "train.lr_head=1.0e-3") == 0
     art = next((tmp_path / "artifacts" / "qwen").iterdir())
     plain = np.load(art / "oof_plain.npy")
     assert plain.shape == (180, 18) and np.isfinite(plain).all()
