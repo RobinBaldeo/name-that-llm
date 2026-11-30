@@ -19,3 +19,6 @@ artifacts/
 /submission.parquet
 /svm_test_scores.npy
 spec/
+
+# local Claude Code notes
+CLAUDE.md
