@@ -1,0 +1,40 @@
+# Qwen3-Embedding-8B + LoRA style classifier (recipe of the ~0.679 public single model).
+# Paths are repo-relative locally; on Colab the scripts point data/checkpoints at Google Drive
+# (ntl.runtime.project_root()).
+
+seed: 42
+data_dir: data
+folds_path: data/folds.csv
+folds_fingerprint: b7066506bac6c29efc629ca3cfe65792   # ntl.data.folds_fingerprint of the SVM folds -> OOF scores line up for blending
+
+model:
+  model_id: Qwen/Qwen3-Embedding-8B
+  revision: main          # pin to the commit sha printed by the Colab notebook after the first download
+  instruction: "Instruct: Identify the language model that generated the text based on its writing style.\nQuery: "
+  max_len: 512            # tokens incl. instruction + EOS; passages are ~200 tokens on average
+  eos_token_id: 151643    # <|endoftext|>, appended to every input (last-token pooling reads it). Deliberately not the
+                          # config's eos (151645 <|im_end|>): Qwen3-Embedding and the public notebook end with 151643.
+  pool_layers: [3, 6, 9, 12, 18, 24, 30, 36]
+  normalize_last: true    # L2-normalise the deepest pooled vector before its LayerNorm
+  attn_implementation: sdpa
+  gradient_checkpointing: true
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+train:
+  lr_lora: 1.0e-4
+  lr_head: 1.0e-3
+  weight_decay: 0.0
+  centered_loss_weight: 1.0
+
+smoke:
+  steps: 5
+
+wandb:
+  project: name-that-llm
+  group: qwen
+  tags: [qwen, lora, gpu]

@@ -13,6 +13,22 @@ Put `train.csv`, `test.csv`, `sample_submission.parquet` in `data/` (gitignored)
 W&B credentials go in `.env` (gitignored) as `WANDB_API_KEY=...` (`WB_API_KEY` also works).
 Without a key, runs fall back to `WANDB_MODE=offline` — sync later with `wandb sync wandb/offline-run-*`.
 
+## Fine-tuning on Google Colab (Qwen3-Embedding-8B + LoRA)
+
+Training runs on a Colab GPU (A100 preferred); the code lives in `src/ntl/qwen/`, config in `configs/qwen_emb8b.yaml`.
+
+1. Colab *Secrets* (key icon, enable "Notebook access"): `KAGGLE_API_TOKEN` (kaggle.com → Settings → API), `WB_API_KEY`,
+   `WANDB_BASE_URL`, `HF_TOKEN`. Credentials are read from there (or `.env` locally), never written in code.
+2. *Runtime → Change runtime type →* A100 GPU, High-RAM.
+3. *File → Open notebook → GitHub →* this repo, branch `qwen-env`, `notebooks/colab_setup.ipynb`; run all cells.
+   It installs the repo (`pip install -e ".[gpu]"`), mounts Drive (`MyDrive/name-that-llm/{data,checkpoints,artifacts}`),
+   downloads the competition data (`scripts/fetch_data.py`, which also checks the folds match the SVM's), downloads the
+   base model and runs `scripts/qwen_smoke_test.py` (5 LoRA steps + checkpoint save/reload check, logged to W&B group `qwen`).
+4. Clear all outputs before committing a notebook (`tests/test_notebooks.py` enforces it).
+
+Locally (CPU) the same code runs on a random miniature Qwen3: `python scripts/qwen_smoke_test.py --tiny --wandb-mode disabled`;
+`tests/test_qwen_model.py` needs `pip install torch --index-url https://download.pytorch.org/whl/cpu` and `pip install -e ".[gpu]"`.
+
 ## SVM member (4-view TF-IDF + LinearSVC)
 
 CV is GroupKFold(5) on `prompt_id` (`data/folds.csv`, created on first run by `ntl.data`).

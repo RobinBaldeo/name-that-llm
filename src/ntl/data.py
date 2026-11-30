@@ -42,6 +42,15 @@ def make_folds(train: pd.DataFrame, n_splits: int = 5, seed: int = 42) -> pd.Dat
     return pd.DataFrame({"id": train["id"], "fold": fold.values})
 
 
+def folds_fingerprint(folds: pd.DataFrame) -> str:
+    """md5 of the sorted (id, fold) pairs: identical folds give the same value on any OS / pandas version
+    (unlike a file hash, which changes with CRLF vs LF line endings)."""
+    import hashlib
+
+    rows = sorted(zip(folds["id"].astype(str), folds["fold"].astype(int)))
+    return hashlib.md5("\n".join(f"{i},{f}" for i, f in rows).encode()).hexdigest()
+
+
 def load_or_create_folds(
     train: pd.DataFrame, folds_path: str | Path, n_splits: int = 5, seed: int = 42
 ) -> tuple[pd.Series, str]:

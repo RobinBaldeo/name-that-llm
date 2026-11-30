@@ -7,6 +7,32 @@ name = "ntl"
 version = "0.1.0"
 description = "Name That LLM - 18-class authorship attribution"
 requires-python = ">=3.10"
+# Core deps (CPU / SVM work); mirrors requirements.txt so `pip install -e .` works on a fresh Colab VM.
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "scikit-learn>=1.6",
+    "scipy>=1.14",
+    "joblib>=1.4",
+    "pyyaml>=6.0",
+    "pyarrow>=18.0",
+    "wandb>=0.19",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+# LLM fine-tuning (Colab GPU). torch is deliberately absent: Colab ships a CUDA build,
+# and locally a CPU wheel is optional (only needed for tests/test_qwen_model.py).
+gpu = [
+    "transformers>=4.51",
+    "peft>=0.15",
+    "accelerate>=1.6",
+    "safetensors>=0.5",
+    "huggingface_hub>=0.30",
+    "kaggle>=1.7",
+    "six",  # imported by kaggle's API client but not declared as its dependency
+    "bitsandbytes>=0.45; platform_system == 'Linux'",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

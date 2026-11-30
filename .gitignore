@@ -15,6 +15,12 @@ artifacts/
 *.joblib
 *.npy
 
+# fine-tuning: checkpoints, model weights, HF cache
+checkpoints/
+hf_cache/
+*.safetensors
+*.pt
+
 # kaggle script outputs when run from the repo root
 /submission.parquet
 /svm_test_scores.npy
