@@ -32,12 +32,51 @@ def _dtype_kwarg(dtype) -> dict:
 KAGGLE_MODELS = Path("/kaggle/input/models")
 
 
+def kagglehub_cache_dir(handle: str) -> Path:
+    import os
+
+    root = Path(os.environ.get("KAGGLEHUB_CACHE", Path.home() / ".cache" / "kagglehub"))
+    return root / "models" / handle
+
+
+def model_dir_complete(path: Path) -> bool:
+    """True if `path` has config + tokenizer.json + every weight shard, each as long as its safetensors header says.
+
+    Catches truncated downloads without hashing 16 GB.
+    """
+    import struct
+
+    path = Path(path)
+    if not ((path / "config.json").exists() and (path / "tokenizer.json").exists()):
+        return False
+    index = path / "model.safetensors.index.json"
+    shards = sorted(set(json.loads(index.read_text())["weight_map"].values())) if index.exists() else ["model.safetensors"]
+    for name in shards:
+        f = path / name
+        if not f.exists():
+            return False
+        with open(f, "rb") as fh:
+            head = fh.read(8)
+            if len(head) < 8:
+                return False
+            n = struct.unpack("<Q", head)[0]
+            hdr = json.loads(fh.read(n))
+        need = 8 + n + max(v["data_offsets"][1] for k, v in hdr.items() if k != "__metadata__")
+        if f.stat().st_size != need:
+            return False
+    return True
+
+
 def resolve_model_path(mcfg: dict) -> str:
     """Local directory (or HF id) of the base weights.
 
-    With `kaggle_handle` (owner/model/framework/variation/version): use the copy attached to a Kaggle notebook if
-    present, otherwise download that exact version with kagglehub (Colab; needs KAGGLE_API_TOKEN). The result is
-    cached in `mcfg["_resolved_path"]` so tokenizer and model resolve once.
+    With `kaggle_handle` (owner/model/framework/variation/version), in this order:
+      1. the copy attached to a Kaggle notebook (/kaggle/input/models/<handle>)
+      2. a complete copy already in the kagglehub cache (skips re-downloading 16 GB)
+      3. kagglehub.model_download(handle). If that raises but the files it needs did arrive, use them anyway:
+         Kaggle's copy of Qwen3-Embedding-8B lists a vocab.json whose download always fails (HTTP "1994"), and
+         tokenizer.json makes vocab.json unnecessary.
+    The result is cached in `mcfg["_resolved_path"]` so tokenizer and model resolve once.
     """
     if mcfg.get("_resolved_path"):
         return mcfg["_resolved_path"]
@@ -46,10 +85,20 @@ def resolve_model_path(mcfg: dict) -> str:
         path = mcfg["model_id"]
     elif (KAGGLE_MODELS / handle / "config.json").exists():
         path = str(KAGGLE_MODELS / handle)
+    elif model_dir_complete(kagglehub_cache_dir(handle)):
+        path = str(kagglehub_cache_dir(handle))
     else:
         import kagglehub
 
-        path = kagglehub.model_download(handle)
+        try:
+            path = kagglehub.model_download(handle)
+        except Exception as err:
+            cache = kagglehub_cache_dir(handle)
+            if not model_dir_complete(cache):
+                raise
+            print(f"[model] kagglehub reported {type(err).__name__} ({err}); weights + tokenizer.json are complete "
+                  f"in {cache}, using them")
+            path = str(cache)
     mcfg["_resolved_path"] = path
     return path
 

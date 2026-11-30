@@ -147,6 +147,59 @@ def test_resolve_model_path_prefers_attached_kaggle_copy(tmp_path, monkeypatch):
     assert M._hf_kwargs({"kaggle_handle": handle}) == {}
 
 
+def _fake_model_dir(d: Path, truncate: bool = False) -> Path:
+    import json as _json
+    import struct
+
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "config.json").write_text("{}")
+    (d / "tokenizer.json").write_text("{}")
+    hdr = _json.dumps({"w": {"dtype": "F32", "shape": [4], "data_offsets": [0, 16]}}).encode()
+    data = struct.pack("<Q", len(hdr)) + hdr + b"\0" * 16
+    (d / "model-00001-of-00001.safetensors").write_bytes(data[:-4] if truncate else data)
+    (d / "model.safetensors.index.json").write_text(_json.dumps({"weight_map": {"w": "model-00001-of-00001.safetensors"}}))
+    return d
+
+
+def test_model_dir_complete_detects_truncation(tmp_path):
+    import ntl.qwen.model as M
+
+    assert M.model_dir_complete(_fake_model_dir(tmp_path / "ok"))
+    assert not M.model_dir_complete(_fake_model_dir(tmp_path / "cut", truncate=True))
+    assert not M.model_dir_complete(tmp_path / "missing")
+
+
+def test_resolve_uses_complete_cache_when_kagglehub_fails(tmp_path, monkeypatch):
+    """Kaggle's Qwen3-Embedding-8B copy has a vocab.json that never downloads; complete weights must still be used."""
+    import sys
+    import types
+
+    import ntl.qwen.model as M
+
+    handle = "qwen-lm/qwen-3-embedding/transformers/8b/1"
+    monkeypatch.setenv("KAGGLEHUB_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setattr(M, "KAGGLE_MODELS", tmp_path / "nowhere")
+    cache = M.kagglehub_cache_dir(handle)
+
+    def failing_download(h):  # the download writes the weights, then fails on vocab.json
+        _fake_model_dir(cache)
+        raise RuntimeError("1994")
+
+    monkeypatch.setitem(sys.modules, "kagglehub", types.SimpleNamespace(model_download=failing_download))
+    assert M.resolve_model_path({"kaggle_handle": handle}) == str(cache)
+    # next process: the complete cache is used directly, without calling kagglehub at all
+    monkeypatch.setitem(sys.modules, "kagglehub", types.SimpleNamespace(model_download=lambda h: 1 / 0))
+    assert M.resolve_model_path({"kaggle_handle": handle}) == str(cache)
+
+    # weights truncated -> the original error must surface
+    import shutil
+    shutil.rmtree(cache)
+    monkeypatch.setitem(sys.modules, "kagglehub", types.SimpleNamespace(
+        model_download=lambda h: (_fake_model_dir(cache, truncate=True), (_ for _ in ()).throw(RuntimeError("1994")))))
+    with pytest.raises(RuntimeError, match="1994"):
+        M.resolve_model_path({"kaggle_handle": handle})
+
+
 def test_smoke_script_tiny(tmp_path):
     spec = importlib.util.spec_from_file_location("qwen_smoke_test", REPO / "scripts" / "qwen_smoke_test.py")
     mod = importlib.util.module_from_spec(spec)
