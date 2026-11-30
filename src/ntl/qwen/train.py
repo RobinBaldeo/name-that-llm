@@ -36,6 +36,7 @@ from ntl.qwen.model import (
     build_classifier,
     count_trainable,
     load_backbone,
+    load_tokenizer,
     load_trainables,
     loss_fn,
     param_groups,
@@ -325,8 +326,6 @@ def main(argv=None) -> int:
         fold = make_folds(train_df, n_splits=5, seed=42)["fold"].to_numpy()
         root = Path(args.root) if args.root else project_root(mount=False)
     else:
-        from transformers import AutoTokenizer
-
         load_secrets()
         root = Path(args.root) if args.root else project_root()
         data_dir = Path(args.data_dir) if args.data_dir else root / "data"
@@ -334,7 +333,7 @@ def main(argv=None) -> int:
         if profile["device"] != "cuda":
             sys.exit("[train] no CUDA GPU visible; use --tiny for a CPU run")
         m = cfg["model"]
-        tok = AutoTokenizer.from_pretrained(m["model_id"], revision=m.get("revision", "main"))
+        tok = load_tokenizer(m)  # resolves (downloads) the Kaggle model first
         pad_id = tok.pad_token_id if tok.pad_token_id is not None else m["eos_token_id"]
         encoder = make_encoder(tok)
         backbone = load_backbone(m, profile)

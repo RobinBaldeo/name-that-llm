@@ -24,8 +24,9 @@ SECRET_NAMES = (
     "KAGGLE_KEY",
     "HF_TOKEN",
 )
-# What the smoke test / training needs; Kaggle is checked separately (new token OR legacy pair).
-REQUIRED = ("WANDB_API_KEY", "WANDB_BASE_URL", "HF_TOKEN")
+# What the smoke test / training needs; Kaggle (data + base model) is checked separately (new token OR legacy pair).
+# HF_TOKEN is optional: base weights come from Kaggle Models.
+REQUIRED = ("WANDB_API_KEY", "WANDB_BASE_URL")
 
 
 def kaggle_credentials_present() -> bool:

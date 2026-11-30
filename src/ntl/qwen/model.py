@@ -29,6 +29,42 @@ def _dtype_kwarg(dtype) -> dict:
     return {"dtype": dtype} if (major, minor) >= (4, 56) else {"torch_dtype": dtype}
 
 
+KAGGLE_MODELS = Path("/kaggle/input/models")
+
+
+def resolve_model_path(mcfg: dict) -> str:
+    """Local directory (or HF id) of the base weights.
+
+    With `kaggle_handle` (owner/model/framework/variation/version): use the copy attached to a Kaggle notebook if
+    present, otherwise download that exact version with kagglehub (Colab; needs KAGGLE_API_TOKEN). The result is
+    cached in `mcfg["_resolved_path"]` so tokenizer and model resolve once.
+    """
+    if mcfg.get("_resolved_path"):
+        return mcfg["_resolved_path"]
+    handle = mcfg.get("kaggle_handle")
+    if not handle:
+        path = mcfg["model_id"]
+    elif (KAGGLE_MODELS / handle / "config.json").exists():
+        path = str(KAGGLE_MODELS / handle)
+    else:
+        import kagglehub
+
+        path = kagglehub.model_download(handle)
+    mcfg["_resolved_path"] = path
+    return path
+
+
+def _hf_kwargs(mcfg: dict) -> dict:
+    """`revision` only applies to HF Hub ids, not to local (Kaggle) directories."""
+    return {} if mcfg.get("kaggle_handle") else {"revision": mcfg.get("revision", "main")}
+
+
+def load_tokenizer(mcfg: dict):
+    from transformers import AutoTokenizer
+
+    return AutoTokenizer.from_pretrained(resolve_model_path(mcfg), **_hf_kwargs(mcfg))
+
+
 def load_backbone(mcfg: dict, profile: dict):
     """Load the pretrained base model (no LM head) for training.
 
@@ -36,7 +72,7 @@ def load_backbone(mcfg: dict, profile: dict):
     """
     from transformers import AutoModel
 
-    kw = {"revision": mcfg.get("revision", "main"), "attn_implementation": mcfg.get("attn_implementation", "sdpa")}
+    kw = {**_hf_kwargs(mcfg), "attn_implementation": mcfg.get("attn_implementation", "sdpa")}
     kw.update(_dtype_kwarg(profile["dtype"]))
     if profile["quantize_4bit"]:
         from transformers import BitsAndBytesConfig
@@ -49,7 +85,7 @@ def load_backbone(mcfg: dict, profile: dict):
         )
     if profile["device"] == "cuda":
         kw["device_map"] = {"": 0}
-    model = AutoModel.from_pretrained(mcfg["model_id"], **kw)
+    model = AutoModel.from_pretrained(resolve_model_path(mcfg), **kw)
     model.config.use_cache = False
     gc_kwargs = {"use_reentrant": False}
     if profile["quantize_4bit"]:

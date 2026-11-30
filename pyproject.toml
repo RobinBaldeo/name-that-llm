@@ -30,6 +30,7 @@ gpu = [
     "safetensors>=0.5",
     "huggingface_hub>=0.30",
     "kaggle>=1.7",
+    "kagglehub>=1.0",   # base model weights from Kaggle Models (same files the Kaggle submission attaches)
     "six",  # imported by kaggle's API client but not declared as its dependency
     "bitsandbytes>=0.45; platform_system == 'Linux'",
 ]

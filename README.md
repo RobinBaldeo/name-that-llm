@@ -17,8 +17,8 @@ Without a key, runs fall back to `WANDB_MODE=offline` — sync later with `wandb
 
 Training runs on a Colab GPU (A100 preferred); the code lives in `src/ntl/qwen/`, config in `configs/qwen_emb8b.yaml`.
 
-1. Colab *Secrets* (key icon, enable "Notebook access"): `KAGGLE_API_TOKEN` (kaggle.com → Settings → API), `WB_API_KEY`,
-   `WANDB_BASE_URL`, `HF_TOKEN`. Credentials are read from there (or `.env` locally), never written in code.
+1. Colab *Secrets* (key icon, enable "Notebook access"): `KAGGLE_API_TOKEN` (kaggle.com → Settings → API; data + base model), `WB_API_KEY`,
+   `WANDB_BASE_URL`. Credentials are read from there (or `.env` locally), never written in code.
 2. *Runtime → Change runtime type →* A100 GPU, High-RAM.
 3. *File → Open notebook → GitHub →* this repo, branch `qwen-env`, `notebooks/colab_setup.ipynb`; run all cells.
    It installs the repo (`pip install -e ".[gpu]"`), mounts Drive (`MyDrive/name-that-llm/{data,checkpoints,artifacts}`),

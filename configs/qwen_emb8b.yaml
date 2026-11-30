@@ -8,8 +8,11 @@ folds_path: data/folds.csv
 folds_fingerprint: b7066506bac6c29efc629ca3cfe65792   # ntl.data.folds_fingerprint of the SVM folds -> OOF scores line up for blending
 
 model:
-  model_id: Qwen/Qwen3-Embedding-8B
-  revision: main          # pin to the commit sha printed by the Colab notebook after the first download
+  # Base weights come from Kaggle Models (official qwen-lm upload), version-pinned by the trailing /1, so Colab training
+  # and the Kaggle submission (which attaches the same model) use byte-identical weights.
+  kaggle_handle: qwen-lm/qwen-3-embedding/transformers/8b/1
+  model_id: Qwen/Qwen3-Embedding-8B   # same model on the HF Hub; only used if kaggle_handle is removed
+  revision: main
   instruction: "Instruct: Identify the language model that generated the text based on its writing style.\nQuery: "
   max_len: 512            # tokens incl. instruction + EOS; passages are ~200 tokens on average
   eos_token_id: 151643    # <|endoftext|>, appended to every input (last-token pooling reads it). Deliberately not the

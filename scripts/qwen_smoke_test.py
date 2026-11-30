@@ -25,7 +25,9 @@ from ntl.qwen.model import (
     build_classifier,
     count_trainable,
     load_backbone,
+    load_tokenizer,
     load_trainables,
+    resolve_model_path,
     loss_fn,
     param_groups,
     save_trainables,
@@ -50,18 +52,18 @@ def tiny_setup(cfg: dict):
 
 
 def real_setup(cfg: dict, data_dir: Path):
-    from transformers import AutoTokenizer
-
     profile = gpu_profile(cfg["model"].get("quantize", "auto"))
     if profile["device"] != "cuda":
         sys.exit("[smoke] no CUDA GPU visible; use --tiny for a CPU run")
     m = cfg["model"]
-    tokenizer = AutoTokenizer.from_pretrained(m["model_id"], revision=m.get("revision", "main"))
+    t0 = time.perf_counter()
+    path = resolve_model_path(m)  # Kaggle Models download on first use (~16 GB)
+    print(f"[smoke] base weights: {m.get('kaggle_handle') or m['model_id']} -> {path} ({time.perf_counter() - t0:.0f}s)")
+    tokenizer = load_tokenizer(m)
     pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else m["eos_token_id"]
     t0 = time.perf_counter()
     backbone = load_backbone(m, profile)
-    print(f"[smoke] loaded {m['model_id']} in {time.perf_counter() - t0:.0f}s "
-          f"(dtype={profile['dtype']}, 4-bit={profile['quantize_4bit']}, revision sha={getattr(backbone.config, '_commit_hash', '?')})")
+    print(f"[smoke] loaded in {time.perf_counter() - t0:.0f}s (dtype={profile['dtype']}, 4-bit={profile['quantize_4bit']})")
 
     train = load_train(data_dir)
     fold, _ = load_or_create_folds(train, data_dir / "folds.csv")
@@ -141,7 +143,7 @@ def main(argv=None) -> int:
     with torch.no_grad():
         ref = model(input_ids, mask, g)["plain"].float()
     ckpt = save_trainables(model, out_root / f"smoke-{run.id}", meta={
-        "model_id": m["model_id"], "revision": str(getattr(backbone.config, "_commit_hash", m.get("revision"))),
+        "base_model": m.get("kaggle_handle") or f"{m['model_id']}@{m.get('revision', 'main')}",
         "git_commit": git_commit(), "tiny": args.tiny})
     with torch.no_grad():
         for p in model.parameters():

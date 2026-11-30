@@ -118,6 +118,35 @@ def test_sampler_yields_whole_groups_reproducibly():
     assert len(list(s)) == 3
 
 
+def test_resolve_model_path_prefers_attached_kaggle_copy(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    import ntl.qwen.model as M
+
+    handle = "qwen-lm/qwen-3-embedding/transformers/8b/1"
+    # 1) inside a Kaggle notebook with the model attached -> use /kaggle/input/models/<handle>, no download
+    attached = tmp_path / "models" / handle
+    attached.mkdir(parents=True)
+    (attached / "config.json").write_text("{}")
+    monkeypatch.setattr(M, "KAGGLE_MODELS", tmp_path / "models")
+    assert M.resolve_model_path({"kaggle_handle": handle}) == str(attached)
+
+    # 2) elsewhere (Colab) -> kagglehub.model_download(handle) for that exact version
+    calls = []
+    fake = types.SimpleNamespace(model_download=lambda h: calls.append(h) or "/cache/qwen")
+    monkeypatch.setitem(sys.modules, "kagglehub", fake)
+    monkeypatch.setattr(M, "KAGGLE_MODELS", tmp_path / "nowhere")
+    mcfg = {"kaggle_handle": handle}
+    assert M.resolve_model_path(mcfg) == "/cache/qwen" and calls == [handle]
+    assert M.resolve_model_path(mcfg) == "/cache/qwen" and calls == [handle], "second call must reuse the cached path"
+
+    # 3) no handle -> HF id with revision
+    assert M.resolve_model_path({"model_id": "Qwen/Qwen3-Embedding-8B"}) == "Qwen/Qwen3-Embedding-8B"
+    assert M._hf_kwargs({"model_id": "x", "revision": "abc"}) == {"revision": "abc"}
+    assert M._hf_kwargs({"kaggle_handle": handle}) == {}
+
+
 def test_smoke_script_tiny(tmp_path):
     spec = importlib.util.spec_from_file_location("qwen_smoke_test", REPO / "scripts" / "qwen_smoke_test.py")
     mod = importlib.util.module_from_spec(spec)
