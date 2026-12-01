@@ -34,6 +34,8 @@ gpu = [
     "six",  # imported by kaggle's API client but not declared as its dependency
     "bitsandbytes>=0.45; platform_system == 'Linux'",
 ]
+# gradient boosting on cached embedding features (ntl.qwen.frozen_gbm), CPU
+gbm = ["lightgbm>=4.5", "catboost>=1.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

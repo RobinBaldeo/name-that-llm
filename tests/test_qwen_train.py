@@ -98,3 +98,15 @@ def test_center_rows():
 
     X = np.array([[1.0, 2.0], [3.0, 4.0], [10.0, 10.0]], dtype=np.float32)
     np.testing.assert_allclose(F.center_rows(X, np.array(["a", "a", "b"])), [[-1, -1], [1, 1], [0, 0]])
+
+
+def test_frozen_gbm_tiny(tmp_path):
+    pytest.importorskip("lightgbm")
+    pytest.importorskip("catboost")
+    import ntl.qwen.frozen_gbm as G
+
+    assert G.main(["--tiny", "--wandb-mode", "disabled", "--out-dir", str(tmp_path), "--threads", "2"]) == 0
+    res = {r["classifier"]: r for r in json.loads((tmp_path / "metrics.json").read_text())["results"]}
+    assert set(res) == {"logreg", "lgbm", "catboost"}
+    assert all(r["balanced_acc"] > 2 / 18 for r in res.values())   # synthetic signal is learnable by all three
+    assert np.load(tmp_path / "oof_lgbm_plain.npy").shape == (180, 18)
