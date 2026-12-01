@@ -77,3 +77,24 @@ def test_finished_folds_are_skipped(tmp_path, capsys):
     assert _run(tmp_path, "--folds", "0,1") == 0
     out = capsys.readouterr().out
     assert "[fold 0] already finished; skipping" in out
+
+
+def test_frozen_baseline_tiny(tmp_path):
+    import ntl.qwen.frozen as F
+
+    args = ["--tiny", "--wandb-mode", "disabled", "--root", str(tmp_path), "--C", "1.0"]
+    assert F.main(args) == 0
+    art = tmp_path / "artifacts" / "qwen" / (F.RUN_NAME + "-tiny")
+    feats = np.load(art / "features.npy")
+    assert feats.shape == (180, 4, 64)
+    metrics = json.loads((art / "metrics.json").read_text())
+    assert {r["variant"] for r in metrics["grid"]} == {"last", "multi"}
+    assert np.load(art / "oof_plain.npy").shape == (180, 18)
+    assert F.main(args) == 0   # second run reuses the cached features
+
+
+def test_center_rows():
+    import ntl.qwen.frozen as F
+
+    X = np.array([[1.0, 2.0], [3.0, 4.0], [10.0, 10.0]], dtype=np.float32)
+    np.testing.assert_allclose(F.center_rows(X, np.array(["a", "a", "b"])), [[-1, -1], [1, 1], [0, 0]])
