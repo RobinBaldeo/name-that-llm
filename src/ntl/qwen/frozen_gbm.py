@@ -4,6 +4,7 @@ Trees need few, dense features, so each fold standardises the 8-depth features a
 training part of the fold only). Logistic regression on the *same* PCA features is the control: it separates the effect
 of the classifier from the effect of PCA. CPU only; reads `features.npy` written by `python -m ntl.qwen.frozen`.
 
+    python -m ntl.qwen.frozen_gbm                       # fetches the features from W&B (artifact qwen-frozen-features)
     python -m ntl.qwen.frozen_gbm --features-dir <dir with features.npy + feature_ids.csv>
     python -m ntl.qwen.frozen_gbm --tiny --wandb-mode disabled
 """
@@ -26,7 +27,7 @@ from sklearn.preprocessing import StandardScaler
 
 from ntl.data import load_or_create_folds, load_train
 from ntl.labels import LABELS, N_CLASSES, encode
-from ntl.qwen.frozen import center_rows, prepare
+from ntl.qwen.frozen import FEATURES_ARTIFACT, center_rows, prepare
 from ntl.svm.model import balanced_acc, per_class_recall
 from ntl.wandb_utils import git_commit, init_run
 
@@ -68,9 +69,19 @@ def cv_scores(X, y, fold, kind: str, n_components: int, threads: int, small: boo
     return oof
 
 
+def fetch_features(dest: Path = Path("artifacts") / "qwen" / "frozen-features") -> Path:
+    """Download features.npy + feature_ids.csv from W&B once (the GPU job uploads them); later calls reuse the copy."""
+    if not (dest / "features.npy").exists():
+        from ntl.wandb_utils import api, project_path
+
+        a = api()
+        a.artifact(f"{project_path(a)}/{FEATURES_ARTIFACT}:latest").download(root=str(dest))
+    return dest
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--features-dir", default=None)
+    ap.add_argument("--features-dir", default=None, help="default: download the W&B artifact (cached under artifacts/qwen/)")
     ap.add_argument("--data-dir", default="data")
     ap.add_argument("--classifiers", default="logreg,lgbm,catboost")
     ap.add_argument("--pca", type=int, default=256)
@@ -92,7 +103,7 @@ def main(argv=None) -> int:
         feats[np.arange(len(y)), 0, y] += 3.0  # class signal in one dimension per class
         run_name = RUN_NAME + "-tiny"
     else:
-        fdir = Path(args.features_dir)
+        fdir = Path(args.features_dir) if args.features_dir else fetch_features()
         train_df = load_train(args.data_dir)
         fold = load_or_create_folds(train_df, Path(args.data_dir) / "folds.csv")[0].to_numpy()
         feats = np.load(fdir / "features.npy", mmap_mode="r")

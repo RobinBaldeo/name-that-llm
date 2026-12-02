@@ -37,6 +37,7 @@ from ntl.svm.model import balanced_acc, per_class_recall
 from ntl.wandb_utils import git_commit, init_run
 
 RUN_NAME = "qwen-emb8b-frozen-logreg"
+FEATURES_ARTIFACT = "qwen-frozen-features"   # W&B artifact holding features.npy + feature_ids.csv
 
 
 @torch.no_grad()
@@ -161,6 +162,7 @@ def main(argv=None) -> int:
     art_dir.mkdir(parents=True, exist_ok=True)
     feat_file = art_dir / "features.npy"
     ids_file = art_dir / "feature_ids.csv"
+    extracted = False
     if feat_file.exists() and pd.read_csv(ids_file)["id"].astype(str).tolist() == train_df["id"].astype(str).tolist():
         feats = np.load(feat_file)
         print(f"[frozen] cached features {feats.shape} from {feat_file}", flush=True)
@@ -170,6 +172,7 @@ def main(argv=None) -> int:
         del backbone
         np.save(feat_file, feats)
         train_df[["id"]].to_csv(ids_file, index=False)
+        extracted = True
 
     y = np.asarray(encode(train_df["model"]), dtype=int)
     prompts = train_df["prompt_id"].astype(str).to_numpy()
@@ -182,6 +185,14 @@ def main(argv=None) -> int:
 
     run, mode = init_run({**cfg, "C_grid": C_grid, "git_commit": git_commit(), "backbone": "frozen"},
                          job_type="frozen", name=run_name, mode=args.wandb_mode)
+    if extracted and mode != "disabled":
+        # GPU output goes to W&B right away, so all CPU follow-up work (e.g. ntl.qwen.frozen_gbm) can run locally
+        import wandb
+
+        fart = wandb.Artifact(FEATURES_ARTIFACT, type="features", metadata={"shape": list(feats.shape), "model": m.get("kaggle_handle")})
+        fart.add_file(str(feat_file))
+        fart.add_file(str(ids_file))
+        run.log_artifact(fart)
     results, oofs = run_grid(feats, y, fold, prompts, variants, C_grid, w_grid)
     best = max(results, key=lambda r: r["balanced_acc"])
     plain, cent, pred = oofs[(best["variant"], best["C"])]
