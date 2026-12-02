@@ -4,7 +4,7 @@ Answers "how much does the LoRA fine-tune add?". Features are the same ones the 
 (last-token hidden state at each pool layer, deepest one L2-normalised, each depth standardised), so the only
 difference to `ntl.qwen.train` is that the backbone stays as Qwen shipped it.
 
-    python -m ntl.qwen.frozen                       # Colab GPU: extract (cached on Drive) + CV grid, logs one W&B run
+    python -m ntl.qwen.frozen [--config configs/qwen3_4b_base.yaml]   # Colab GPU: extract (cached on Drive) + CV grid, logs one W&B run
     python -m ntl.qwen.frozen --tiny --wandb-mode disabled
 
 Variants (each with a `plain` and a prompt-`centered` classifier, blended like the fine-tuned heads):
@@ -36,7 +36,7 @@ from ntl.svm.config import apply_overrides, load_config
 from ntl.svm.model import balanced_acc, per_class_recall
 from ntl.wandb_utils import git_commit, init_run
 
-RUN_NAME = "qwen-emb8b-frozen-logreg"
+RUN_NAME = "qwen-emb8b-frozen-logreg"   # default; a config can set frozen_run_name (e.g. configs/qwen3_4b_base.yaml)
 FEATURES_ARTIFACT = "qwen-frozen-features"   # W&B artifact holding features.npy + feature_ids.csv
 
 
@@ -141,14 +141,14 @@ def main(argv=None) -> int:
         fold = make_folds(train_df, n_splits=5, seed=42)["fold"].to_numpy()
         root = Path(args.root) if args.root else project_root(mount=False)
         loader = lambda: (tiny_backbone(num_layers=4), lambda texts: [[(ord(c) % 1000) + 2 for c in t] for t in texts], 0)
-        run_name = RUN_NAME + "-tiny"
+        run_name = cfg.get("frozen_run_name", RUN_NAME) + "-tiny"
     else:
         load_secrets()
         root = Path(args.root) if args.root else project_root()
         data_dir = Path(args.data_dir) if args.data_dir else root / "data"
         train_df = load_train(data_dir)
         fold = load_or_create_folds(train_df, data_dir / "folds.csv")[0].to_numpy()
-        run_name = RUN_NAME
+        run_name = cfg.get("frozen_run_name", RUN_NAME)
 
         def loader():
             profile = gpu_profile(m.get("quantize", "auto"))
@@ -189,7 +189,7 @@ def main(argv=None) -> int:
         # GPU output goes to W&B right away, so all CPU follow-up work (e.g. ntl.qwen.frozen_gbm) can run locally
         import wandb
 
-        fart = wandb.Artifact(FEATURES_ARTIFACT, type="features", metadata={"shape": list(feats.shape), "model": m.get("kaggle_handle")})
+        fart = wandb.Artifact(cfg.get("features_artifact", FEATURES_ARTIFACT), type="features", metadata={"shape": list(feats.shape), "model": m.get("kaggle_handle")})
         fart.add_file(str(feat_file))
         fart.add_file(str(ids_file))
         run.log_artifact(fart)

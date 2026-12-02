@@ -110,3 +110,11 @@ def test_frozen_gbm_tiny(tmp_path):
     assert set(res) == {"logreg", "lgbm", "catboost"}
     assert all(r["balanced_acc"] > 2 / 18 for r in res.values())   # synthetic signal is learnable by all three
     assert np.load(tmp_path / "oof_lgbm_plain.npy").shape == (180, 18)
+
+
+def test_frozen_uses_config_run_name(tmp_path):
+    import ntl.qwen.frozen as F
+
+    assert F.main(["--tiny", "--wandb-mode", "disabled", "--root", str(tmp_path), "--C", "1.0",
+                   "--config", "configs/qwen3_4b_base.yaml"]) == 0
+    assert (tmp_path / "artifacts" / "qwen" / "qwen3-4b-base-frozen-logreg-tiny" / "metrics.json").exists()
